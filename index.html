@@ -53,9 +53,43 @@
         </div>
       </div>
 
+      <div class="hud-group hud-search-group">
+        <div class="search-box">
+          <svg class="search-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input
+            id="search-input"
+            type="text"
+            placeholder="Search name, country, interest… (/)"
+            aria-label="Filter people by name, country, or interest"
+            autocomplete="off"
+          />
+          <button id="search-clear-btn" class="search-clear" type="button" aria-label="Clear filter" hidden>&times;</button>
+        </div>
+        <span id="filter-count" class="filter-count" hidden></span>
+      </div>
+
       <div class="hud-group">
-        <button id="refresh-btn" class="hud-btn" type="button" title="Reload live data from Google Sheets">Refresh Data</button>
+        <button id="autorotate-btn" class="hud-btn" type="button" aria-pressed="false" title="Toggle smooth 3D auto-rotation">Auto-Rotate</button>
+        <button id="refresh-btn" class="hud-btn" type="button" title="Reload live data from Google Sheets">Refresh</button>
         <button id="reset-camera-btn" class="hud-btn" type="button" title="Reset camera angle (R)">Reset View</button>
+        <div class="help-wrap">
+          <button id="controls-help-btn" class="hud-btn hud-btn-icon" type="button" aria-expanded="false" aria-controls="controls-popover" title="Navigation & keyboard shortcuts">?</button>
+          <div id="controls-popover" class="controls-popover" role="tooltip" hidden>
+            <div class="popover-title">Navigation &amp; Shortcuts</div>
+            <ul>
+              <li><kbd>Left-drag</kbd><span>Orbit 3D view</span></li>
+              <li><kbd>Scroll</kbd><span>Zoom in / out</span></li>
+              <li><kbd>Right-drag</kbd><span>Pan camera</span></li>
+              <li><kbd>Click tile</kbd><span>Inspect profile</span></li>
+              <li><kbd>1</kbd>–<kbd>4</kbd><span>Table / Sphere / Helix / Grid</span></li>
+              <li><kbd>R</kbd><span>Reset camera</span></li>
+              <li><kbd>/</kbd><span>Search · <kbd>Esc</kbd> Clear</span></li>
+            </ul>
+          </div>
+        </div>
         <button id="signout-btn" class="hud-btn" type="button">Sign Out</button>
       </div>
     </header>
@@ -74,10 +108,16 @@
         <span>LOW</span>
         <div class="legend-gradient" title="Red < $100K | Orange $100K–$200K | Green > $200K"></div>
         <span>HIGH</span>
-        <div class="legend-counts">
-          <span><i class="dot-sm dot-red"></i><span id="count-red">0</span> (&lt;$100K)</span>
-          <span><i class="dot-sm dot-orange"></i><span id="count-orange">0</span> ($100K–$200K)</span>
-          <span><i class="dot-sm dot-green"></i><span id="count-green">0</span> (&gt;$200K)</span>
+        <div class="legend-counts" role="group" aria-label="Filter by Net Worth tier">
+          <button class="tier-filter-btn" type="button" data-tier="red" aria-pressed="false" title="Spotlight Net Worth < $100K">
+            <i class="dot-sm dot-red"></i><span id="count-red">0</span> (&lt;$100K)
+          </button>
+          <button class="tier-filter-btn" type="button" data-tier="orange" aria-pressed="false" title="Spotlight Net Worth $100K–$200K">
+            <i class="dot-sm dot-orange"></i><span id="count-orange">0</span> ($100K–$200K)
+          </button>
+          <button class="tier-filter-btn" type="button" data-tier="green" aria-pressed="false" title="Spotlight Net Worth > $200K">
+            <i class="dot-sm dot-green"></i><span id="count-green">0</span> (&gt;$200K)
+          </button>
         </div>
       </div>
     </footer>

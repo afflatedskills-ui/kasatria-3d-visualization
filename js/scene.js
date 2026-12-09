@@ -1,13 +1,15 @@
 import { LAYOUT_CONFIG } from './config.js';
-import { getInitials, getNetWorthTier } from './data.js';
+import { getInitials, getNetWorthTier, matchesPersonFilter } from './data.js';
 import {
+  computeCameraPreset,
   computeDoubleHelixPositions,
   computeGridPositions,
   computeSpherePositions,
   computeTablePositions
 } from './layouts.js';
 
-const DRAG_THRESHOLD_PX = 6;
+const DRAG_THRESHOLD_PX = 5;
+const IDLE_STOP_FRAMES = 25;
 
 /**
  * Convert plain layout coordinates into Three.js Object3D transform targets.
@@ -29,6 +31,7 @@ function buildTargets(positions) {
 
 /**
  * Create a single 3D tile DOM node matching Image B (Country, Age, Photo, Name, Interest).
+ * Uses textContent everywhere for DOM XSS safety.
  */
 function createPersonTileElement(person, tier, onSelect) {
   const element = document.createElement('div');
@@ -50,7 +53,6 @@ function createPersonTileElement(person, tier, onSelect) {
 
   const img = document.createElement('img');
   img.className = 'tile-photo';
-  img.src = person.photo;
   img.alt = person.name;
   img.loading = 'lazy';
   img.referrerPolicy = 'no-referrer';
@@ -64,7 +66,9 @@ function createPersonTileElement(person, tier, onSelect) {
     initials.style.display = 'block';
   });
 
-  if (!person.photo) {
+  if (person.photo) {
+    img.src = person.photo;
+  } else {
     img.style.display = 'none';
     initials.style.display = 'block';
   }
@@ -87,7 +91,7 @@ function createPersonTileElement(person, tier, onSelect) {
   footer.append(nameDiv, interestDiv);
   element.append(header, photoWrap, footer);
 
-  // Guard against opening the modal when the user is dragging to orbit the 3D scene
+  // Guard against opening the modal after dragging to orbit the 3D scene
   let pointerDownX = 0;
   let pointerDownY = 0;
 
@@ -110,7 +114,8 @@ function createPersonTileElement(person, tier, onSelect) {
 }
 
 /**
- * Manages the Three.js CSS3DRenderer scene, TrackballControls, and TWEEN transitions.
+ * Manages the Three.js CSS3DRenderer scene, viewport-adaptive camera framing,
+ * on-demand animation loop, Auto-Rotate, and tile filtering.
  */
 export class VisualizationScene {
   constructor(containerEl, onTileSelect) {
@@ -122,13 +127,37 @@ export class VisualizationScene {
     this.renderer = null;
     this.controls = null;
     this.objects = [];
+    this.tileEntries = [];
     this.targets = { table: [], sphere: [], helix: [], grid: [] };
     this.currentLayout = 'table';
+
     this.animationFrameId = null;
+    this.autoRotate = false;
+    this.isPointerDragging = false;
+    this.lastFrameTime = 0;
+    this.idleFrames = 0;
+    this.lastCamSignature = '';
 
     this._onResize = this.handleResize.bind(this);
     this._onRender = this.render.bind(this);
     this._onAnimate = this.animate.bind(this);
+    this._onWakeLoop = this.wakeLoop.bind(this);
+    this._onPointerDown = () => {
+      this.isPointerDragging = true;
+      this.wakeLoop();
+    };
+    this._onPointerUp = () => {
+      this.isPointerDragging = false;
+      this.wakeLoop();
+    };
+  }
+
+  getAspect() {
+    return window.innerWidth / Math.max(1, window.innerHeight);
+  }
+
+  getAdaptiveCameraPreset(layoutName = this.currentLayout) {
+    return computeCameraPreset(layoutName, this.getAspect(), Math.max(1, this.objects.length));
   }
 
   init(records) {
@@ -138,10 +167,7 @@ export class VisualizationScene {
     const width = window.innerWidth;
     const height = window.innerHeight;
 
-    this.camera = new THREE.PerspectiveCamera(40, width / height, 1, 10000);
-    const initialCam = LAYOUT_CONFIG.cameraPresets.table;
-    this.camera.position.set(initialCam.x, initialCam.y, initialCam.z);
-
+    this.camera = new THREE.PerspectiveCamera(LAYOUT_CONFIG.cameraFovDeg, width / height, 1, 20000);
     this.scene = new THREE.Scene();
 
     records.forEach((person) => {
@@ -155,6 +181,7 @@ export class VisualizationScene {
 
       this.scene.add(objectCSS);
       this.objects.push(objectCSS);
+      this.tileEntries.push({ person, tier, element });
     });
 
     const total = this.objects.length;
@@ -165,21 +192,29 @@ export class VisualizationScene {
       grid: buildTargets(computeGridPositions(total))
     };
 
+    const initialCam = this.getAdaptiveCameraPreset('table');
+    this.camera.position.set(initialCam.x, initialCam.y, initialCam.z);
+
     this.renderer = new THREE.CSS3DRenderer();
     this.renderer.setSize(width, height);
     this.containerEl.appendChild(this.renderer.domElement);
 
     this.controls = new THREE.TrackballControls(this.camera, this.renderer.domElement);
     this.controls.minDistance = 400;
-    this.controls.maxDistance = 7500;
+    this.controls.maxDistance = 14000;
     this.controls.rotateSpeed = 1.6;
     this.controls.addEventListener('change', this._onRender);
 
+    const dom = this.renderer.domElement;
+    dom.addEventListener('pointerdown', this._onPointerDown);
+    dom.addEventListener('wheel', this._onWakeLoop, { passive: true });
+    dom.addEventListener('touchstart', this._onPointerDown, { passive: true });
+    window.addEventListener('pointerup', this._onPointerUp);
+    window.addEventListener('touchend', this._onPointerUp);
     window.addEventListener('resize', this._onResize);
 
     this.currentLayout = 'table';
     this.transitionTo('table', LAYOUT_CONFIG.transitionDurationMs, false);
-    this.animate();
   }
 
   transitionTo(layoutName, duration = LAYOUT_CONFIG.transitionDurationMs, animateCamera = true) {
@@ -212,7 +247,7 @@ export class VisualizationScene {
     }
 
     if (animateCamera && this.camera && this.controls) {
-      const preset = LAYOUT_CONFIG.cameraPresets[layoutName] ?? LAYOUT_CONFIG.cameraPresets.table;
+      const preset = this.getAdaptiveCameraPreset(layoutName);
       new TWEEN.Tween(this.camera.position)
         .to({ x: preset.x, y: preset.y, z: preset.z }, duration)
         .easing(TWEEN.Easing.Cubic.InOut)
@@ -228,23 +263,91 @@ export class VisualizationScene {
       .to({}, duration * 2)
       .onUpdate(this._onRender)
       .start();
+
+    this.wakeLoop();
   }
 
   resetCamera() {
     if (!this.camera || !this.controls) return;
+    window.TWEEN.removeAll();
     this.controls.reset();
-    const preset = LAYOUT_CONFIG.cameraPresets[this.currentLayout] ?? LAYOUT_CONFIG.cameraPresets.table;
+    const preset = this.getAdaptiveCameraPreset(this.currentLayout);
     this.camera.position.set(preset.x, preset.y, preset.z);
     this.controls.target.set(0, 0, 0);
     this.controls.update();
     this.render();
   }
 
-  animate() {
-    this.animationFrameId = window.requestAnimationFrame(this._onAnimate);
-    window.TWEEN.update();
+  setAutoRotate(enabled) {
+    this.autoRotate = Boolean(enabled);
+    if (this.autoRotate) {
+      this.lastFrameTime = performance.now();
+      this.wakeLoop();
+    }
+  }
+
+  applyFilter(filterOptions) {
+    let matched = 0;
+    for (const entry of this.tileEntries) {
+      const isMatch = matchesPersonFilter(entry.person, entry.tier.key, filterOptions);
+      entry.element.classList.toggle('dimmed', !isMatch);
+      if (isMatch) matched += 1;
+    }
+    return { matched, total: this.tileEntries.length };
+  }
+
+  wakeLoop() {
+    this.idleFrames = 0;
+    if (this.animationFrameId === null && this.scene) {
+      this.lastFrameTime = performance.now();
+      this.animationFrameId = window.requestAnimationFrame(this._onAnimate);
+    }
+  }
+
+  animate(now = performance.now()) {
+    const dt = Math.min(0.1, Math.max(0, (now - this.lastFrameTime) / 1000));
+    this.lastFrameTime = now;
+
+    const hasActiveTweens = window.TWEEN.getAll().length > 0;
+    if (hasActiveTweens) {
+      window.TWEEN.update(now);
+    }
+
+    if (this.autoRotate && !this.isPointerDragging && !hasActiveTweens && this.camera && this.controls) {
+      const angle = LAYOUT_CONFIG.autoRotateSpeedRadPerSec * dt;
+      const offset = this.camera.position.clone().sub(this.controls.target);
+      const cosA = Math.cos(angle);
+      const sinA = Math.sin(angle);
+      const nextX = offset.x * cosA - offset.z * sinA;
+      const nextZ = offset.x * sinA + offset.z * cosA;
+      offset.x = nextX;
+      offset.z = nextZ;
+      this.camera.position.copy(this.controls.target).add(offset);
+      this.camera.lookAt(this.controls.target);
+      this.render();
+    }
+
     if (this.controls) {
       this.controls.update();
+    }
+
+    // Sleep RAF automatically once tweens & TrackballControls damping settle
+    const sig = this.camera
+      ? `${this.camera.position.x.toFixed(2)},${this.camera.position.y.toFixed(2)},${this.camera.position.z.toFixed(2)},${this.camera.quaternion.x.toFixed(4)},${this.camera.quaternion.y.toFixed(4)}`
+      : '';
+    const isMoving = sig !== this.lastCamSignature;
+    this.lastCamSignature = sig;
+
+    if (hasActiveTweens || this.autoRotate || this.isPointerDragging || isMoving) {
+      this.idleFrames = 0;
+      this.animationFrameId = window.requestAnimationFrame(this._onAnimate);
+    } else {
+      this.idleFrames += 1;
+      if (this.idleFrames < IDLE_STOP_FRAMES) {
+        this.animationFrameId = window.requestAnimationFrame(this._onAnimate);
+      } else {
+        this.animationFrameId = null;
+      }
     }
   }
 
@@ -256,14 +359,23 @@ export class VisualizationScene {
 
   handleResize() {
     if (!this.camera || !this.renderer) return;
-    this.camera.aspect = window.innerWidth / window.innerHeight;
+    this.camera.aspect = this.getAspect();
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+
+    // Keep current layout framed cleanly on viewport resize
+    if (this.controls && window.TWEEN.getAll().length === 0) {
+      const preset = this.getAdaptiveCameraPreset(this.currentLayout);
+      this.camera.position.set(preset.x, preset.y, preset.z);
+      this.controls.update();
+    }
     this.render();
   }
 
   destroy() {
     window.removeEventListener('resize', this._onResize);
+    window.removeEventListener('pointerup', this._onPointerUp);
+    window.removeEventListener('touchend', this._onPointerUp);
 
     if (this.animationFrameId !== null) {
       window.cancelAnimationFrame(this.animationFrameId);
@@ -274,6 +386,12 @@ export class VisualizationScene {
       window.TWEEN.removeAll();
     }
 
+    if (this.renderer?.domElement) {
+      this.renderer.domElement.removeEventListener('pointerdown', this._onPointerDown);
+      this.renderer.domElement.removeEventListener('wheel', this._onWakeLoop);
+      this.renderer.domElement.removeEventListener('touchstart', this._onPointerDown);
+    }
+
     if (this.controls) {
       this.controls.removeEventListener('change', this._onRender);
       this.controls.dispose();
@@ -282,9 +400,12 @@ export class VisualizationScene {
 
     this.containerEl.innerHTML = '';
     this.objects = [];
+    this.tileEntries = [];
     this.targets = { table: [], sphere: [], helix: [], grid: [] };
     this.scene = null;
     this.renderer = null;
     this.camera = null;
+    this.isPointerDragging = false;
+    this.idleFrames = 0;
   }
 }

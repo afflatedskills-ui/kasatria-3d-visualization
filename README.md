@@ -4,40 +4,51 @@ Interactive 3D people directory built with **Three.js (`CSS3DRenderer`)**, **Goo
 
 **Live Demo:** https://afflatedskills-ui.github.io/kasatria-3d-visualization/
 
+---
+
 ## Features
 
-- **Google OAuth 2.0 Sign-In** (Google Identity Services) using `spreadsheets.readonly` scope — strictly loads live rows from Google Sheets upon authentication.
-- **Custom 3D Person Tiles** displaying Country, Age, Portrait Photo (with automatic initials fallback), Name, and Interest.
-- **Net Worth Color Coding** + live `LOW → HIGH` scale legend:
-  - **Red (`#EF3022`)**: Net Worth `< $100K`
-  - **Orange (`#F58220` / `#FDCA35`)**: Net Worth `$100K – $200K`
-  - **Green (`#3A9F48`)**: Net Worth `> $200K`
-- **4 Animated 3D Layouts** (with smooth TWEEN.js transitions & TrackballControls orbit/zoom/pan):
-  - **Table**: `20 × 10` grid
-  - **Sphere**: Fibonacci sphere distribution
-  - **Helix**: Interleaved **Double Helix** (two opposite strands separated by `π` radians)
-  - **Grid**: `5 × 4 × 10` 3D lattice
-- **Profile Detail Modal**: Click any tile (drag-guarded so orbiting never triggers accidental clicks) to inspect full profile details, plus keyboard shortcuts (`1`–`4` for layouts, `R` to reset camera, `Esc` to close modal).
+- **Google OAuth 2.0 Sign-In** (Google Identity Services) using `spreadsheets.readonly` scope — strictly authenticates and fetches live rows from Google Sheets (`A:F` open-ended range, no hardcoded CSV fallback).
+- **Custom 3D Person Tiles** displaying Country, Age, Portrait Photo (HTTPS-validated with automatic initials fallback), Name, and Interest.
+- **Net Worth Color Coding & Interactive Legend (`LOW → HIGH`)**:
+  - **Red (`#EF3022`)**: Net Worth `< $100,000`
+  - **Orange (`#F58220` / `#FDCA35`)**: Net Worth `$100,000 – $200,000` *(inclusive deterministic boundary rule)*
+  - **Green (`#3A9F48`)**: Net Worth `> $200,000`
+  - Click any tier badge in the legend or search by Name / Country / Interest to spotlight matching tiles in place without altering the 3D geometry.
+- **4 Animated 3D Layouts** with TWEEN.js transitions, TrackballControls (orbit/zoom/pan), optional **Auto-Rotate**, and **viewport-adaptive camera framing** that keeps every layout cleanly framed on any aspect ratio:
+  - **Table (`20 × 10`)**: `col = i % 20`, `row = floor(i / 20)`, centered at `(0, 0, 0)`.
+  - **Sphere**: Fibonacci sphere (`phi = acos(-1 + 2i / N)`, `theta = sqrt(N * π) * phi`, `R = 950`), tiles oriented outward.
+  - **Double Helix**: Two interleaved strands separated by `π` radians (`strand = i % 2`, `pair = floor(i / 2)`, `theta = pair * 0.24 + strand * π`, `R = 950`, vertical step `18`), tiles oriented outward.
+  - **Grid (`5 × 4 × 10`)**: `gx = i % 5`, `gy = floor(i / 5) % 4`, `gz = floor(i / 20)`, framed from a 3/4 diagonal camera angle matching the reference spec.
+- **Interaction & Performance Hygiene**:
+  - Pointer drag-distance guard (`5px`) prevents orbit drags from accidentally opening profile modals.
+  - On-demand `requestAnimationFrame` loop sleeps automatically when idle (waking on pointer/wheel/resize/tween/auto-rotate) to minimize idle CPU/GPU usage.
+  - DOM XSS safety: all sheet values are inserted via `textContent` and photo URLs are validated to require `https:`.
+  - Keyboard shortcuts: `1`–`4` (layouts), `R` (reset camera), `/` (focus search), `Esc` (close modal / clear filters).
+
+---
 
 ## Project Architecture
 
 ```text
 ├── index.html          # Semantic HTML shell & external CDN dependencies
 ├── css/
-│   └── styles.css      # Design tokens, Login screen, 3D tiles, HUD, and modal styles
+│   └── styles.css      # Design tokens, Login screen, 3D tiles, HUD, search & modal styles
 ├── js/
-│   ├── config.js       # OAuth Client ID, Spreadsheet ID, layout geometry & camera presets
-│   ├── data.js         # Pure currency parsing, Net Worth tiers, row normalization & summaries
-│   ├── layouts.js      # Pure 3D coordinate generators (20×10 Table, Sphere, Double Helix, 5×4×10 Grid)
+│   ├── config.js       # Public OAuth Client ID, Spreadsheet ID, layout geometry constants
+│   ├── data.js         # Currency parsing, HTTPS URL validation, Net Worth tiers, row normalization & filtering
+│   ├── layouts.js      # Pure 3D layout coordinate builders & viewport-adaptive bounding-box camera solver
 │   ├── auth.js         # Google Identity Services OAuth 2.0 token client wrapper
-│   ├── sheets.js       # Google Sheets API v4 fetch client
-│   ├── scene.js        # Three.js CSS3DRenderer, TrackballControls, TWEEN transitions & tile builder
+│   ├── sheets.js       # Google Sheets API v4 live fetch client
+│   ├── scene.js        # Three.js CSS3DRenderer, TrackballControls, on-demand RAF loop & tile builder
 │   ├── modal.js        # Accessible Profile Detail Modal controller
-│   └── main.js         # App bootstrapper wiring Auth → Sheets → Scene → HUD
+│   └── main.js         # App bootstrapper wiring Auth → Sheets → Scene → HUD controls
 ├── tests/
-│   └── run-tests.mjs   # Zero-dependency Node.js unit tests for data & 3D layout geometry
+│   └── run-tests.mjs   # Zero-dependency Node.js unit tests (data, security hygiene, 3D math, camera framing)
 └── package.json
 ```
+
+---
 
 ## Running Unit Tests
 
@@ -47,8 +58,11 @@ Requires Node.js 18+:
 npm test
 ```
 
-## Google Cloud & Sheets Setup
+---
 
-1. Google Sheets data source is shared as Viewer with `lisa@kasatria.com`.
-2. Google Cloud project (`Kasatria 3D Visualization`) has **Google Sheets API** enabled and an **OAuth 2.0 Web Client ID** authorized for `https://afflatedskills-ui.github.io`.
-3. Authorized test users include `lisa@kasatria.com` (and reviewer accounts).
+## Google Cloud & Sheets Security Design
+
+- Only the public **OAuth 2.0 Web Client ID** (`*.apps.googleusercontent.com`) is committed — **no Client Secret** or service account key is stored in the repository.
+- OAuth access is scoped to read-only Sheets (`spreadsheets.readonly`) plus basic profile (`userinfo.email`, `userinfo.profile`).
+- Authorized JavaScript origin is restricted to `https://afflatedskills-ui.github.io`.
+- Both the Google Sheet (Viewer access) and the GCP OAuth Test Users list are aligned for the Kasatria evaluation accounts (`lisa@kasatria.com`, `madihah@kasatria.com`, `kin@kasatria.com`, `administration@kasatria.com`).

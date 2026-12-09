@@ -1,6 +1,20 @@
 import { NET_WORTH_THRESHOLDS } from './config.js';
 
 /**
+ * Validate that a photo URL uses HTTPS before assigning it to an <img src>.
+ */
+export function sanitizePhotoUrl(raw) {
+  const candidate = String(raw ?? '').trim();
+  if (!candidate) return '';
+  try {
+    const parsed = new URL(candidate);
+    return parsed.protocol === 'https:' ? parsed.href : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
  * Parse a currency or numeric string (e.g. "$251,260.80") into a finite number.
  */
 export function parseNetWorth(raw) {
@@ -69,7 +83,7 @@ export function getInitials(name) {
 
 /**
  * Normalize raw Google Sheets API value rows (including header row) into structured person records.
- * Skips the header row and ignores completely blank trailing rows.
+ * Skips the header row, strips non-breaking spaces, validates HTTPS photo URLs, and ignores blank rows.
  */
 export function normalizeSheetRows(rows) {
   if (!Array.isArray(rows) || rows.length < 2) {
@@ -81,9 +95,9 @@ export function normalizeSheetRows(rows) {
     .filter((row) => Array.isArray(row) && row.some((cell) => String(cell ?? '').trim() !== ''))
     .map((row) => ({
       name: String(row[0] ?? '').replace(/\u00a0/g, ' ').trim(),
-      photo: String(row[1] ?? '').trim(),
+      photo: sanitizePhotoUrl(row[1]),
       age: parseInt(String(row[2] ?? '0').trim(), 10) || 0,
-      country: String(row[3] ?? '').trim(),
+      country: String(row[3] ?? '').replace(/\u00a0/g, ' ').trim(),
       interest: String(row[4] ?? '').replace(/\u00a0/g, ' ').trim(),
       netWorth: parseNetWorth(row[5])
     }));
@@ -99,4 +113,19 @@ export function summarizeTiers(records) {
     counts[tier.key] += 1;
   }
   return counts;
+}
+
+/**
+ * Check whether a person matches the active Net Worth tier and free-text query.
+ */
+export function matchesPersonFilter(person, tierKey, { query = '', activeTier = null } = {}) {
+  if (activeTier && tierKey !== activeTier) {
+    return false;
+  }
+  const normalizedQuery = String(query ?? '').trim().toLowerCase();
+  if (!normalizedQuery) {
+    return true;
+  }
+  const haystack = `${person.name} ${person.country} ${person.interest} ${person.age}`.toLowerCase();
+  return haystack.includes(normalizedQuery);
 }

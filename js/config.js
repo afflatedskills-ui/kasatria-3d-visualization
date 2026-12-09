@@ -16,6 +16,9 @@ export const APP_CONFIG = Object.freeze({
 });
 
 export const LAYOUT_CONFIG = Object.freeze({
+  tileWidth: 136,
+  tileHeight: 176,
+  cameraFovDeg: 40,
   table: {
     columns: 20,
     rows: 10,
@@ -40,12 +43,7 @@ export const LAYOUT_CONFIG = Object.freeze({
     spacingZ: 420
   },
   transitionDurationMs: 1800,
-  cameraPresets: {
-    table: { x: 0, y: 0, z: 3200 },
-    sphere: { x: 0, y: 0, z: 2900 },
-    helix: { x: 0, y: 0, z: 2900 },
-    grid: { x: 1500, y: 520, z: 3100 }
-  }
+  autoRotateSpeedRadPerSec: 0.22
 });
 
 export const NET_WORTH_THRESHOLDS = Object.freeze({

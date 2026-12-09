@@ -11,6 +11,11 @@ const vizScene = new VisualizationScene(sceneContainer, (person, tier) => {
   profileModal.open(person, tier);
 });
 
+const filterState = {
+  query: '',
+  activeTier: null
+};
+
 const ui = {
   loginScreen: document.getElementById('login-screen'),
   appScreen: document.getElementById('app-screen'),
@@ -21,18 +26,25 @@ const ui = {
   statusText: document.getElementById('status-text'),
   userPill: document.getElementById('user-pill'),
   userEmail: document.getElementById('user-email'),
+  searchInput: document.getElementById('search-input'),
+  searchClearBtn: document.getElementById('search-clear-btn'),
+  filterCount: document.getElementById('filter-count'),
+  autoRotateBtn: document.getElementById('autorotate-btn'),
   refreshBtn: document.getElementById('refresh-btn'),
   resetCameraBtn: document.getElementById('reset-camera-btn'),
+  helpBtn: document.getElementById('controls-help-btn'),
+  helpPopover: document.getElementById('controls-popover'),
   signOutBtn: document.getElementById('signout-btn'),
   layoutButtons: Array.from(document.querySelectorAll('#layout-menu button[data-layout]')),
+  tierFilterButtons: Array.from(document.querySelectorAll('.tier-filter-btn[data-tier]')),
   countRed: document.getElementById('count-red'),
   countOrange: document.getElementById('count-orange'),
   countGreen: document.getElementById('count-green')
 };
 
-function setLoginBusy(isBusy, statusMessage = '') {
+function setLoginBusy(isBusy, statusMessage = '', idleButtonLabel = 'Sign in with Google') {
   ui.signInBtn.disabled = isBusy;
-  ui.signInLabel.textContent = isBusy ? 'Connecting...' : 'Sign in with Google';
+  ui.signInLabel.textContent = isBusy ? 'Connecting...' : idleButtonLabel;
   ui.loginStatus.textContent = statusMessage;
 }
 
@@ -50,6 +62,43 @@ function setActiveLayoutButton(layoutName) {
   ui.layoutButtons.forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.layout === layoutName);
   });
+}
+
+function setAutoRotateState(enabled) {
+  vizScene.setAutoRotate(enabled);
+  ui.autoRotateBtn.classList.toggle('active', enabled);
+  ui.autoRotateBtn.setAttribute('aria-pressed', String(enabled));
+}
+
+function setHelpPopoverOpen(open) {
+  ui.helpPopover.hidden = !open;
+  ui.helpBtn.setAttribute('aria-expanded', String(open));
+}
+
+function syncFilterUI() {
+  const isFiltering = Boolean(filterState.query.trim() || filterState.activeTier);
+  ui.searchClearBtn.hidden = !isFiltering;
+
+  ui.tierFilterButtons.forEach((btn) => {
+    const isActive = btn.dataset.tier === filterState.activeTier;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-pressed', String(isActive));
+  });
+
+  const { matched, total } = vizScene.applyFilter(filterState);
+  if (isFiltering && total > 0) {
+    ui.filterCount.textContent = `${matched} / ${total} shown`;
+    ui.filterCount.hidden = false;
+  } else {
+    ui.filterCount.hidden = true;
+  }
+}
+
+function clearFilters() {
+  filterState.query = '';
+  filterState.activeTier = null;
+  ui.searchInput.value = '';
+  syncFilterUI();
 }
 
 function updateSummaryHUD(records, userProfile) {
@@ -70,6 +119,7 @@ function updateSummaryHUD(records, userProfile) {
 async function handleSignIn() {
   clearLoginError();
   setLoginBusy(true, 'Waiting for Google Sign-In...');
+  let retryLabel = 'Sign in with Google';
 
   try {
     const token = await authService.signIn();
@@ -84,11 +134,19 @@ async function handleSignIn() {
     ui.appScreen.classList.add('active');
     updateSummaryHUD(records, userProfile);
     setActiveLayoutButton('table');
+    setAutoRotateState(false);
     vizScene.init(records);
+    clearFilters();
   } catch (err) {
-    showLoginError(err.message || 'Unable to sign in or load Google Sheet.');
+    const msg = err.message || 'Unable to sign in or load Google Sheet.';
+    if (msg.includes('403') || msg.includes('Access denied')) {
+      retryLabel = 'Switch Google Account';
+    } else if (msg.includes('popup')) {
+      retryLabel = 'Retry Google Sign-In';
+    }
+    showLoginError(msg);
   } finally {
-    setLoginBusy(false, '');
+    setLoginBusy(false, '', retryLabel);
   }
 }
 
@@ -103,6 +161,7 @@ async function handleRefresh() {
     const currentEmail = ui.userEmail.textContent ? { email: ui.userEmail.textContent } : null;
     updateSummaryHUD(records, currentEmail);
     vizScene.init(records);
+    syncFilterUI();
     if (activeLayout !== 'table') {
       setActiveLayoutButton(activeLayout);
       vizScene.transitionTo(activeLayout);
@@ -111,19 +170,23 @@ async function handleRefresh() {
     ui.statusText.textContent = err.message || 'Refresh failed';
   } finally {
     ui.refreshBtn.disabled = false;
-    ui.refreshBtn.textContent = 'Refresh Data';
+    ui.refreshBtn.textContent = 'Refresh';
   }
 }
 
 function handleSignOut() {
   authService.signOut();
   profileModal.close();
+  setHelpPopoverOpen(false);
+  setAutoRotateState(false);
   vizScene.destroy();
+  clearFilters();
   ui.appScreen.classList.remove('active');
   ui.loginScreen.classList.remove('hidden');
   ui.userPill.hidden = true;
   ui.userEmail.textContent = '';
   clearLoginError();
+  setLoginBusy(false, '', 'Sign in with Google');
 }
 
 function selectLayout(layoutName) {
@@ -136,6 +199,39 @@ ui.refreshBtn.addEventListener('click', handleRefresh);
 ui.resetCameraBtn.addEventListener('click', () => vizScene.resetCamera());
 ui.signOutBtn.addEventListener('click', handleSignOut);
 
+ui.autoRotateBtn.addEventListener('click', () => {
+  setAutoRotateState(!vizScene.autoRotate);
+});
+
+ui.helpBtn.addEventListener('click', (event) => {
+  event.stopPropagation();
+  setHelpPopoverOpen(ui.helpPopover.hidden);
+});
+
+document.addEventListener('click', (event) => {
+  if (!ui.helpPopover.hidden && !ui.helpPopover.contains(event.target) && event.target !== ui.helpBtn) {
+    setHelpPopoverOpen(false);
+  }
+});
+
+ui.searchInput.addEventListener('input', (event) => {
+  filterState.query = event.target.value;
+  syncFilterUI();
+});
+
+ui.searchClearBtn.addEventListener('click', () => {
+  clearFilters();
+  ui.searchInput.focus();
+});
+
+ui.tierFilterButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const tier = btn.dataset.tier;
+    filterState.activeTier = filterState.activeTier === tier ? null : tier;
+    syncFilterUI();
+  });
+});
+
 ui.layoutButtons.forEach((btn) => {
   btn.addEventListener('click', () => selectLayout(btn.dataset.layout));
 });
@@ -143,10 +239,26 @@ ui.layoutButtons.forEach((btn) => {
 window.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     profileModal.close();
+    setHelpPopoverOpen(false);
+    if (document.activeElement === ui.searchInput) {
+      ui.searchInput.blur();
+    }
+    if (filterState.query || filterState.activeTier) {
+      clearFilters();
+    }
     return;
   }
 
   if (!ui.appScreen.classList.contains('active')) return;
+
+  const isTyping = document.activeElement === ui.searchInput;
+  if (event.key === '/' && !isTyping) {
+    event.preventDefault();
+    ui.searchInput.focus();
+    return;
+  }
+
+  if (isTyping) return;
 
   if (event.key === '1') selectLayout('table');
   else if (event.key === '2') selectLayout('sphere');
