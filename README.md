@@ -65,4 +65,4 @@ npm test
 - Only the public **OAuth 2.0 Web Client ID** (`*.apps.googleusercontent.com`) is committed — **no Client Secret** or service account key is stored in the repository.
 - OAuth access is scoped to read-only Sheets (`spreadsheets.readonly`) plus basic profile (`userinfo.email`, `userinfo.profile`).
 - Authorized JavaScript origin is restricted to `https://afflatedskills-ui.github.io`.
-- Both the Google Sheet (Viewer access) and the GCP OAuth Test Users list are aligned for the Kasatria evaluation accounts (`lisa@kasatria.com`, `madihah@kasatria.com`, `kin@kasatria.com`, `administration@kasatria.com`).
+- Both the Google Sheet (Viewer access) and the GCP OAuth Test Users list are configured specifically for `lisa@kasatria.com` as requested in the assignment instructions.
