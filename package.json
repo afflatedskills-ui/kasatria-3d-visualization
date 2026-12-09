@@ -1,0 +1,10 @@
+{
+  "name": "kasatria-3d-visualization",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "3D interactive people directory built with Three.js CSS3DRenderer, Google Identity Services OAuth 2.0, and Google Sheets API v4.",
+  "scripts": {
+    "test": "node tests/run-tests.mjs"
+  }
+}
