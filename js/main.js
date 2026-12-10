@@ -264,5 +264,6 @@ window.addEventListener('keydown', (event) => {
   else if (event.key === '2') selectLayout('sphere');
   else if (event.key === '3') selectLayout('helix');
   else if (event.key === '4') selectLayout('grid');
+  else if (event.key === '5') selectLayout('pyramid');
   else if (event.key === 'r' || event.key === 'R') vizScene.resetCamera();
 });

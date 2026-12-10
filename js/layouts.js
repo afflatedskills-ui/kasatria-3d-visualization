@@ -111,6 +111,111 @@ export function computeGridPositions(total, config = LAYOUT_CONFIG.grid) {
   return positions;
 }
 
+
+/**
+ * 5. PYRAMID (4-face Regular Tetrahedron) layout:
+ *    4 equilateral triangular faces (3 slanted sides + 1 flat bottom base),
+ *    centered at origin with apex pointing +Y and outward-facing coplanar tiles.
+ */
+export function computePyramidPositions(total, config = LAYOUT_CONFIG.pyramid) {
+  const edgeLength = config.edgeLength;
+  const baseRadius = edgeLength / Math.sqrt(3);
+  const height = edgeLength * Math.sqrt(2 / 3);
+  const baseY = -height / 4;
+  const apexY = (3 * height) / 4;
+
+  // Regular tetrahedron vertices centered at centroid (0, 0, 0)
+  const apex = { x: 0, y: apexY, z: 0 };
+  const baseVerts = [0, 1, 2].map((k) => {
+    const angle = (k * 2 * Math.PI) / 3 + Math.PI / 3; // 60°, 180°, 300°
+    return {
+      x: baseRadius * Math.sin(angle),
+      y: baseY,
+      z: baseRadius * Math.cos(angle)
+    };
+  });
+  const [vRight, vBack, vLeft] = baseVerts;
+
+  // 4 triangular faces defined by [topVertex, baseLeft, baseRight]
+  const rawFaces = [
+    [apex, vLeft, vRight],   // Face 0: Front (+Z)
+    [apex, vRight, vBack],   // Face 1: Back-Right
+    [apex, vBack, vLeft],    // Face 2: Back-Left
+    [vBack, vLeft, vRight]   // Face 3: Bottom base (-Y)
+  ];
+
+  const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+  const add = (a, b) => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
+  const scale = (a, s) => ({ x: a.x * s, y: a.y * s, z: a.z * s });
+  const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+  const cross = (a, b) => ({
+    x: a.y * b.z - a.z * b.y,
+    y: a.z * b.x - a.x * b.z,
+    z: a.x * b.y - a.y * b.x
+  });
+  const normalize = (a) => {
+    const len = Math.hypot(a.x, a.y, a.z) || 1;
+    return { x: a.x / len, y: a.y / len, z: a.z / len };
+  };
+
+  const baseCount = Math.floor(total / 4);
+  const remainder = total % 4;
+  const positions = [];
+
+  for (let faceIdx = 0; faceIdx < 4; faceIdx++) {
+    const faceCount = baseCount + (faceIdx < remainder ? 1 : 0);
+    if (faceCount === 0) continue;
+
+    let [A, B, C] = rawFaces[faceIdx];
+    const faceCenter = scale(add(add(A, B), C), 1 / 3);
+    const midBC = scale(add(B, C), 0.5);
+
+    let u = normalize(sub(C, B));
+    const v = normalize(sub(A, midBC)); // Points from base midpoint toward vertex A
+    let normal = normalize(cross(u, v));
+
+    // Ensure normal strictly points outward from the tetrahedron center (0, 0, 0)
+    if (dot(normal, faceCenter) < 0) {
+      [B, C] = [C, B];
+      u = normalize(sub(C, B));
+      normal = normalize(cross(u, v));
+    }
+
+    const numRows = Math.ceil((-1 + Math.sqrt(1 + 8 * faceCount)) / 2);
+    const marginTop = 0.14;
+    const marginBottom = 0.08;
+    let placed = 0;
+
+    for (let r = 0; r < numRows && placed < faceCount; r++) {
+      const tilesInRow = Math.min(r + 1, faceCount - placed);
+      const t =
+        numRows > 1
+          ? marginTop + ((1 - marginTop - marginBottom) * r) / (numRows - 1)
+          : 0.5;
+
+      const leftPt = add(A, scale(sub(B, A), t));
+      const rightPt = add(A, scale(sub(C, A), t));
+
+      for (let c = 0; c < tilesInRow; c++) {
+        const s = (c + 0.5) / tilesInRow;
+        const pos = add(scale(leftPt, 1 - s), scale(rightPt, s));
+        positions.push({
+          x: pos.x,
+          y: pos.y,
+          z: pos.z,
+          face: faceIdx,
+          normal,
+          up: v,
+          lookAt: add(pos, scale(normal, 1000))
+        });
+        placed += 1;
+      }
+    }
+  }
+
+  return positions;
+}
+
 /**
  * Project a centered bounding box onto an arbitrary camera viewing direction to compute
  * the exact camera distance that keeps every corner inside the viewport with HUD safe padding.
@@ -212,6 +317,22 @@ export function computeCameraPreset(layoutName, aspect, total = 200, config = LA
       fovDeg,
       padH: 1.18,
       padV: 1.34
+    });
+  }
+
+  if (layoutName === 'pyramid') {
+    const edgeLength = config.pyramid.edgeLength;
+    const baseRadius = edgeLength / Math.sqrt(3);
+    const height = edgeLength * Math.sqrt(2 / 3);
+    return fitBoxToCamera({
+      halfX: baseRadius + halfTileW,
+      halfY: (3 * height) / 4 + halfTileH,
+      halfZ: baseRadius + halfTileW,
+      dir: { x: 0.55, y: 0.28, z: 0.78 },
+      aspect,
+      fovDeg,
+      padH: 1.18,
+      padV: 1.32
     });
   }
 

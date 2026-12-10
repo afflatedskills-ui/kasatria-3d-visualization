@@ -4,6 +4,7 @@ import {
   computeCameraPreset,
   computeDoubleHelixPositions,
   computeGridPositions,
+  computePyramidPositions,
   computeSpherePositions,
   computeTablePositions
 } from './layouts.js';
@@ -21,6 +22,9 @@ function buildTargets(positions) {
   return positions.map((pos) => {
     const obj = new THREE.Object3D();
     obj.position.set(pos.x, pos.y, pos.z);
+    if (pos.up) {
+      obj.up.set(pos.up.x, pos.up.y, pos.up.z);
+    }
     if (pos.lookAt) {
       lookTarget.set(pos.lookAt.x, pos.lookAt.y, pos.lookAt.z);
       obj.lookAt(lookTarget);
@@ -128,7 +132,7 @@ export class VisualizationScene {
     this.controls = null;
     this.objects = [];
     this.tileEntries = [];
-    this.targets = { table: [], sphere: [], helix: [], grid: [] };
+    this.targets = { table: [], sphere: [], helix: [], grid: [], pyramid: [] };
     this.currentLayout = 'table';
 
     this.animationFrameId = null;
@@ -189,7 +193,8 @@ export class VisualizationScene {
       table: buildTargets(computeTablePositions(total)),
       sphere: buildTargets(computeSpherePositions(total)),
       helix: buildTargets(computeDoubleHelixPositions(total)),
-      grid: buildTargets(computeGridPositions(total))
+      grid: buildTargets(computeGridPositions(total)),
+      pyramid: buildTargets(computePyramidPositions(total))
     };
 
     const initialCam = this.getAdaptiveCameraPreset('table');
@@ -401,7 +406,7 @@ export class VisualizationScene {
     this.containerEl.innerHTML = '';
     this.objects = [];
     this.tileEntries = [];
-    this.targets = { table: [], sphere: [], helix: [], grid: [] };
+    this.targets = { table: [], sphere: [], helix: [], grid: [], pyramid: [] };
     this.scene = null;
     this.renderer = null;
     this.camera = null;

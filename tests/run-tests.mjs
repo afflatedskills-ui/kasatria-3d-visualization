@@ -13,6 +13,7 @@ import {
   computeCameraPreset,
   computeDoubleHelixPositions,
   computeGridPositions,
+  computePyramidPositions,
   computeSpherePositions,
   computeTablePositions
 } from '../js/layouts.js';
@@ -167,6 +168,40 @@ test('computeCameraPreset pulls back further on narrow/square viewports to preve
   const grid = computeCameraPreset('grid', 1.0, 200);
   assert.ok(grid.x > 0 && grid.y > 0 && grid.z > 0, 'Grid camera should use 3/4 diagonal angle');
   assert.ok(Math.hypot(grid.x, grid.y, grid.z) > 5000, 'Grid camera should frame entire 5x4x10 lattice');
+});
+
+
+test('computePyramidPositions builds a 4-face regular tetrahedron with outward coplanar tiles', () => {
+  const positions = computePyramidPositions(200);
+  assert.equal(positions.length, 200);
+
+  const faceCounts = new Map();
+  for (const p of positions) {
+    faceCounts.set(p.face, (faceCounts.get(p.face) || 0) + 1);
+    assert.ok(p.lookAt !== null);
+    assert.ok(p.up !== null);
+    // Outward normal must point away from origin (positive dot product with tile position)
+    const outwardDot = p.x * p.normal.x + p.y * p.normal.y + p.z * p.normal.z;
+    assert.ok(outwardDot > 0, `Tile on face ${p.face} should face outward, got dot=${outwardDot}`);
+  }
+
+  assert.equal(faceCounts.size, 4, 'Tetrahedron must have exactly 4 faces');
+  for (let f = 0; f < 4; f++) {
+    assert.equal(faceCounts.get(f), 50, `Face ${f} should have 50 tiles for 200 records`);
+    const faceTiles = positions.filter((p) => p.face === f);
+    const n = faceTiles[0].normal;
+    const planeD = faceTiles[0].x * n.x + faceTiles[0].y * n.y + faceTiles[0].z * n.z;
+    for (const t of faceTiles) {
+      const d = t.x * n.x + t.y * n.y + t.z * n.z;
+      assert.ok(Math.abs(d - planeD) < 1e-4, `All tiles on face ${f} must be coplanar`);
+    }
+  }
+});
+
+test('computeCameraPreset frames the 4-face pyramid cleanly from a 3/4 elevated angle', () => {
+  const pyramid = computeCameraPreset('pyramid', 1.0, 200);
+  assert.ok(pyramid.x > 0 && pyramid.y > 0 && pyramid.z > 0);
+  assert.ok(Math.hypot(pyramid.x, pyramid.y, pyramid.z) > 4500);
 });
 
 console.log(`\nAll ${passed} tests passed.`);

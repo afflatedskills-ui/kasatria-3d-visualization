@@ -66,3 +66,6 @@ npm test
 - OAuth access is scoped to read-only Sheets (`spreadsheets.readonly`) plus basic profile (`userinfo.email`, `userinfo.profile`).
 - Authorized JavaScript origin is restricted to `https://afflatedskills-ui.github.io`.
 - Both the Google Sheet (Viewer access) and the GCP OAuth Test Users list are configured specifically for `lisa@kasatria.com` as requested in the assignment instructions.
+
+## 4-Face Pyramid (Tetrahedron) Layout
+- **`PYRAMID` (Key `5`):** Distributes all records evenly across the 4 equilateral triangular faces of a regular tetrahedron (3 slanted side faces + 1 flat bottom base), with exact outward face normals and custom `up` vectors to avoid gimbal lock on the base face.

@@ -42,6 +42,10 @@ export const LAYOUT_CONFIG = Object.freeze({
     spacingY: 300,
     spacingZ: 420
   },
+  pyramid: {
+    edgeLength: 2400,
+    faces: 4
+  },
   transitionDurationMs: 1800,
   autoRotateSpeedRadPerSec: 0.22
 });
